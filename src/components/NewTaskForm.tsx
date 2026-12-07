@@ -28,7 +28,17 @@ export function NewTaskForm({ onSubmit, onCancel }: NewTaskFormProps) {
   }
 
   return (
-    <form className="new-task" onSubmit={handleSubmit}>
+    <form
+      className="new-task"
+      aria-label="New task"
+      onSubmit={handleSubmit}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onCancel();
+        }
+      }}
+    >
       <label>
         Title
         <input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus />
