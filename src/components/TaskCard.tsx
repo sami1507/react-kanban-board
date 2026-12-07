@@ -1,15 +1,44 @@
+import { useEffect, useRef } from "react";
 import type { Column, ColumnId, Task } from "../types";
 
 interface TaskCardProps {
   task: Task;
   previous?: Column;
   next?: Column;
-  onMove: (to: ColumnId) => void;
+  /** Set right after this card was moved with a button, so focus can follow it. */
+  focusDirection?: "previous" | "next";
+  onFocusHandled?: () => void;
+  onMove: (to: ColumnId, direction: "previous" | "next") => void;
   onDelete: (taskId: string) => void;
   onDropBefore: (taskId: string) => void;
 }
 
-export function TaskCard({ task, previous, next, onMove, onDelete, onDropBefore }: TaskCardProps) {
+export function TaskCard({
+  task,
+  previous,
+  next,
+  focusDirection,
+  onFocusHandled,
+  onMove,
+  onDelete,
+  onDropBefore,
+}: TaskCardProps) {
+  const previousRef = useRef<HTMLButtonElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!focusDirection) {
+      return;
+    }
+    // Keep going the same way if possible; at either end, offer the way back.
+    const target =
+      focusDirection === "next"
+        ? (nextRef.current ?? previousRef.current)
+        : (previousRef.current ?? nextRef.current);
+    target?.focus();
+    onFocusHandled?.();
+  }, [focusDirection, onFocusHandled]);
+
   return (
     <li
       className="card"
@@ -29,7 +58,9 @@ export function TaskCard({ task, previous, next, onMove, onDelete, onDropBefore 
       }}
     >
       <div className="card-top">
-        <span className={`priority priority-${task.priority}`}>{task.priority}</span>
+        <span className={`priority priority-${task.priority}`}>
+          <span className="visually-hidden">Priority:</span> {task.priority}
+        </span>
         <button
           type="button"
           className="icon-button"
@@ -45,19 +76,23 @@ export function TaskCard({ task, previous, next, onMove, onDelete, onDropBefore 
         {previous && (
           <button
             type="button"
+            ref={previousRef}
             aria-label={`Move "${task.title}" to ${previous.title}`}
-            onClick={() => onMove(previous.id)}
+            onClick={() => onMove(previous.id, "previous")}
           >
-            ← {previous.title}
+            <span aria-hidden="true">← </span>
+            {previous.title}
           </button>
         )}
         {next && (
           <button
             type="button"
+            ref={nextRef}
             aria-label={`Move "${task.title}" to ${next.title}`}
-            onClick={() => onMove(next.id)}
+            onClick={() => onMove(next.id, "next")}
           >
-            {next.title} →
+            {next.title}
+            <span aria-hidden="true"> →</span>
           </button>
         )}
       </div>

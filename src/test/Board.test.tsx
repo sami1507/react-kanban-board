@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { STORAGE_KEY } from "../state/storage";
 
@@ -23,7 +23,7 @@ describe("Board", () => {
     render(<App />);
 
     const backlog = column(/backlog/i);
-    await user.click(within(backlog).getByRole("button", { name: "+ Add" }));
+    await user.click(within(backlog).getByRole("button", { name: /^\+ Add task to Backlog$/ }));
     await user.type(screen.getByLabelText("Title"), "Draft release notes");
     await user.click(screen.getByRole("button", { name: "Add task" }));
 
@@ -35,7 +35,7 @@ describe("Board", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(within(column(/review/i)).getByRole("button", { name: "+ Add" }));
+    await user.click(within(column(/review/i)).getByRole("button", { name: /^\+ Add task to Review$/ }));
     expect(screen.getByRole("button", { name: "Add task" })).toBeDisabled();
 
     await user.type(screen.getByLabelText("Title"), "   ");
@@ -61,6 +61,57 @@ describe("Board", () => {
     await user.click(screen.getByRole("button", { name: "Delete Review pricing page copy" }));
 
     expect(screen.queryByText("Review pricing page copy")).not.toBeInTheDocument();
+  });
+
+  it("keeps keyboard focus on a card as it moves between stages", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(
+      screen.getByRole("button", { name: 'Move "Write onboarding checklist" to In progress' }),
+    );
+    // Focus lands on the same direction's button, now in the new column.
+    expect(
+      screen.getByRole("button", { name: 'Move "Write onboarding checklist" to Review' }),
+    ).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Moved “Write onboarding checklist” to In progress.",
+    );
+
+    // At the last stage there is no next button, so focus goes to the way back.
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+    expect(
+      screen.getByRole("button", { name: 'Move "Write onboarding checklist" to Review' }),
+    ).toHaveFocus();
+    expect(within(column(/done/i)).getByText("Write onboarding checklist")).toBeInTheDocument();
+  });
+
+  it("moves focus to the column heading after a delete", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: "Delete Review pricing page copy" }));
+    expect(screen.getByRole("heading", { name: /^Done/ })).toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent("Deleted “Review pricing page copy” from Done.");
+  });
+
+  it("returns focus to the add button when the form closes, including with Escape", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const addButton = within(column(/backlog/i)).getByRole("button", { name: /^\+ Add task to Backlog$/ });
+    await user.click(addButton);
+    expect(screen.getByLabelText("Title")).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(addButton).toHaveFocus());
+
+    await user.click(addButton);
+    await user.type(screen.getByLabelText("Title"), "Draft release notes{Enter}");
+    await vi.waitFor(() => expect(addButton).toHaveFocus());
+    expect(screen.getByRole("status")).toHaveTextContent("Added “Draft release notes” to Backlog.");
   });
 
   it("restores the saved board on the next visit", async () => {
